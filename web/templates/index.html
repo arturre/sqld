@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SQLite Database Manager</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 40px; }
+        .container { max-width: 800px; }
+        .form-group { margin: 10px 0; }
+        input, select { padding: 8px; margin: 5px; }
+        button { padding: 10px 15px; background: #007cba; color: white; border: none; cursor: pointer; }
+        .databases, .users { margin: 20px 0; }
+        .item { padding: 10px; border: 1px solid #ddd; margin: 5px 0; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>SQLite Database Manager</h1>
+        
+        <h2>Create Database</h2>
+        <form action="/create-db" method="post">
+            <div class="form-group">
+                <input type="text" name="name" placeholder="Database name" required>
+                <button type="submit">Create Database</button>
+            </div>
+        </form>
+        
+        <h2>Create User</h2>
+        <form action="/create-user" method="post">
+            <div class="form-group">
+                <input type="text" name="username" placeholder="Username" required>
+                <input type="password" name="password" placeholder="Password" required>
+                <select name="role" required>
+                    <option value="admin">Admin</option>
+                    <option value="readonly">Read Only</option>
+                </select>
+                <input type="text" name="database" placeholder="Database name" required>
+                <button type="submit">Create User</button>
+            </div>
+        </form>
+        
+        <h2>Databases</h2>
+        <div class="databases">
+            {{range .Databases}}
+            <div class="item">{{.}}</div>
+            {{end}}
+        </div>
+    </div>
+</body>
+</html>

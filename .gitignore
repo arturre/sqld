@@ -1,0 +1,5 @@
+data/
+sqld
+sqld-cli
+*.log
+.DS_Store

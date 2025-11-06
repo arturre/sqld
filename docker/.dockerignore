@@ -1,0 +1,9 @@
+data/
+sqld
+sqld-cli
+*.log
+.git
+.gitignore
+README.md
+Taskfile.yml
+docker-compose.yml

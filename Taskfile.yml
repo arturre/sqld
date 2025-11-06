@@ -1,0 +1,168 @@
+version: '3'
+
+tasks:
+  build:
+    desc: Build the application
+    cmds:
+      - go mod tidy
+      - go build -o sqld cmd/server/main.go cmd/server/handlers.go cmd/server/web_handlers.go
+      - go build -o sqld-cli cmd/cli/main.go
+
+  run:
+    desc: Run the application
+    deps: [build]
+    cmds:
+      - ./sqld
+
+  docker-build:
+    desc: Build Docker image
+    cmds:
+      - docker build -f docker/Dockerfile -t sqld:latest .
+
+  docker-run:
+    desc: Run Docker container
+    deps: [docker-build]
+    cmds:
+      - docker run -p 8080:8080 -p 8081:8081 -p 9090:9090 -v $(pwd)/data:/root/data sqld:latest
+
+  compose-up:
+    desc: Start with docker-compose
+    cmds:
+      - docker-compose -f docker/docker-compose.yml up -d
+
+  compose-down:
+    desc: Stop docker-compose
+    cmds:
+      - docker-compose -f docker/docker-compose.yml down
+
+  compose-logs:
+    desc: View docker-compose logs
+    cmds:
+      - docker-compose -f docker/docker-compose.yml logs -f
+
+  clean:
+    desc: Clean build artifacts and test files
+    cmds:
+      - rm -f sqld sqld-cli
+      - rm -f coverage.out coverage.html
+      - rm -rf test_data/
+      - rm -rf bin/
+      - docker image prune -f
+
+  fmt:
+    desc: Format Go code
+    cmds:
+      - go fmt ./...
+
+  lint:
+    desc: Run linter (requires golangci-lint)
+    cmds:
+      - golangci-lint run
+
+  deps:
+    desc: Download and tidy dependencies
+    cmds:
+      - go mod download
+      - go mod tidy
+
+  build-all:
+    desc: Build server and CLI binaries
+    cmds:
+      - mkdir -p bin
+      - go build -o bin/sqld-server cmd/server/main.go cmd/server/handlers.go cmd/server/health_handlers.go cmd/server/metrics_handlers.go cmd/server/web_handlers.go
+      - go build -o bin/sqld-cli cmd/cli/main.go
+      - echo "Binaries built in bin/ directory"
+
+  run-server:
+    desc: Run the server with all handlers
+    cmds:
+      - go run cmd/server/main.go cmd/server/handlers.go cmd/server/health_handlers.go cmd/server/metrics_handlers.go cmd/server/web_handlers.go
+
+  run-race:
+    desc: Run server with race detection
+    cmds:
+      - go run -race cmd/server/main.go cmd/server/handlers.go cmd/server/health_handlers.go cmd/server/metrics_handlers.go cmd/server/web_handlers.go
+
+  test:
+    desc: Run all tests
+    cmds:
+      - task: test-unit
+      - task: test-integration
+
+  test-unit:
+    desc: Run unit tests
+    cmds:
+      - echo "Running unit tests..."
+      - go test -v -race ./internal/...
+      - go test -v -race ./cmd/...
+
+  test-coverage:
+    desc: Run tests with coverage report
+    cmds:
+      - echo "Running tests with coverage..."
+      - mkdir -p test_data
+      - go test -v -race -coverprofile=coverage.out ./...
+      - echo ""
+      - echo "Coverage Summary:"
+      - echo "=================="
+      - go tool cover -func=coverage.out
+      - echo ""
+      - echo "Generating HTML coverage report..."
+      - go tool cover -html=coverage.out -o coverage.html
+      - echo "Coverage report saved to coverage.html"
+      - rm -rf test_data
+      - echo "All tests completed successfully!"
+
+  test-integration:
+    desc: Run integration tests (requires running server)
+    cmds:
+      - echo "Running integration tests..."
+      - go test -v -race -tags=integration ./tests/...
+
+  test-server:
+    desc: Start test server and run integration tests
+    cmds:
+      - echo "Starting test server for integration tests..."
+      - |
+        # Start server in background
+        go run cmd/server/main.go cmd/server/handlers.go cmd/server/health_handlers.go cmd/server/metrics_handlers.go cmd/server/web_handlers.go &
+        SERVER_PID=$!
+        
+        # Wait for server to start
+        sleep 5
+        
+        # Run integration tests
+        go test -v -race -tags=integration ./tests/... || TEST_RESULT=$?
+        
+        # Kill server
+        kill $SERVER_PID 2>/dev/null || true
+        
+        # Exit with test result
+        exit ${TEST_RESULT:-0}
+
+  test-quick:
+    desc: Run tests without race detection (faster)
+    cmds:
+      - go test ./internal/...
+      - go test ./cmd/...
+
+  test-verbose:
+    desc: Run tests with verbose output
+    cmds:
+      - go test -v ./internal/...
+      - go test -v ./cmd/...
+
+  helm-install:
+    desc: Install Helm chart
+    cmds:
+      - helm install sqld helm/sqld
+
+  helm-upgrade:
+    desc: Upgrade Helm chart
+    cmds:
+      - helm upgrade sqld helm/sqld
+
+  helm-uninstall:
+    desc: Uninstall Helm chart
+    cmds:
+      - helm uninstall sqld

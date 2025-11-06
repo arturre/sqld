@@ -1,0 +1,11 @@
+server:
+  host: "localhost"
+  port: 8080
+  api_port: 8081
+  metrics_port: 9090
+  root_path: "./test_data"
+  max_upload_size_mb: 10
+
+superadmin:
+  username: "admin"
+  password: "admin123"
