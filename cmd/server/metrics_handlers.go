@@ -71,12 +71,18 @@ func (s *Server) handleOverallMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(overall); err != nil {
 		http.Error(w, "Failed to encode response", http.StatusInternalServerError)
+		return
 	}
 }
 
 func (s *Server) handleDatabaseMetrics(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	dbName := vars["name"]
+	
+	if dbName == "" {
+		http.Error(w, "Database name is required", http.StatusBadRequest)
+		return
+	}
 	
 	// Get database stats
 	stats, err := s.manager.GetDatabaseStats(dbName)
@@ -110,6 +116,7 @@ func (s *Server) handleDatabaseMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(dbMetrics); err != nil {
 		http.Error(w, "Failed to encode response", http.StatusInternalServerError)
+		return
 	}
 }
 

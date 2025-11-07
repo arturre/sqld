@@ -21,7 +21,7 @@ type CLI struct {
 type DatabaseRequest struct {
 	Name     string `json:"name"`
 	Username string `json:"username"`
-	Password string `json:"password"` // User-provided password, not hardcoded
+	Password string `json:"password"`
 }
 
 type UserRequest struct {
@@ -49,7 +49,6 @@ func main() {
 	}
 
 	cli := &CLI{baseURL: "http://localhost:8080"}
-	
 	command := os.Args[1]
 	
 	if command == "login" {
@@ -59,7 +58,7 @@ func main() {
 		}
 		cli.username = os.Args[2]
 		cli.password = os.Args[3]
-		fmt.Println("Logged in as", cli.username)
+		fmt.Println("Logged in successfully")
 		return
 	}
 	
@@ -167,6 +166,11 @@ func (c *CLI) makeRequest(method, endpoint string, body interface{}) (*http.Resp
 		return nil, fmt.Errorf("invalid endpoint: must start with /")
 	}
 	
+	// Validate endpoint to prevent SSRF
+	if strings.Contains(endpoint, "..") || strings.Contains(endpoint, "//") {
+		return nil, fmt.Errorf("invalid endpoint: contains dangerous characters")
+	}
+	
 	var reqBody io.Reader
 	if body != nil {
 		jsonBody, err := json.Marshal(body)
@@ -178,7 +182,7 @@ func (c *CLI) makeRequest(method, endpoint string, body interface{}) (*http.Resp
 	
 	req, err := http.NewRequest(method, c.baseURL+endpoint, reqBody)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 	
 	if c.username != "" && c.password != "" {
@@ -202,7 +206,7 @@ func (c *CLI) createDatabase(name, username, password string) {
 	defer resp.Body.Close()
 	
 	if resp.StatusCode == 201 {
-		fmt.Printf("Database '%s' created with admin '%s'\n", sanitize(name), sanitize(username))
+		fmt.Printf("Database created successfully\n")
 	} else {
 		body, _ := io.ReadAll(resp.Body)
 		fmt.Printf("Error: %s\n", sanitize(string(body)))
@@ -218,7 +222,10 @@ func (c *CLI) listDatabases() {
 	defer resp.Body.Close()
 	
 	var databases []string
-	json.NewDecoder(resp.Body).Decode(&databases)
+	if err := json.NewDecoder(resp.Body).Decode(&databases); err != nil {
+		fmt.Printf("Error decoding response: %v\n", err)
+		return
+	}
 	
 	fmt.Println("Databases:")
 	for _, db := range databases {
@@ -235,7 +242,7 @@ func (c *CLI) deleteDatabase(name string) {
 	defer resp.Body.Close()
 	
 	if resp.StatusCode == 200 {
-		fmt.Printf("Database '%s' deleted\n", sanitize(name))
+		fmt.Printf("Database deleted successfully\n")
 	} else {
 		body, _ := io.ReadAll(resp.Body)
 		fmt.Printf("Error: %s\n", sanitize(string(body)))
@@ -251,7 +258,7 @@ func (c *CLI) freezeDatabase(name string) {
 	defer resp.Body.Close()
 	
 	if resp.StatusCode == 200 {
-		fmt.Printf("Database '%s' frozen\n", sanitize(name))
+		fmt.Printf("Database frozen successfully\n")
 	} else {
 		body, _ := io.ReadAll(resp.Body)
 		fmt.Printf("Error: %s\n", sanitize(string(body)))
@@ -267,7 +274,7 @@ func (c *CLI) unfreezeDatabase(name string) {
 	defer resp.Body.Close()
 	
 	if resp.StatusCode == 200 {
-		fmt.Printf("Database '%s' unfrozen\n", sanitize(name))
+		fmt.Printf("Database unfrozen successfully\n")
 	} else {
 		body, _ := io.ReadAll(resp.Body)
 		fmt.Printf("Error: %s\n", sanitize(string(body)))
@@ -284,7 +291,7 @@ func (c *CLI) dumpDatabase(name, outputPath string) {
 	defer resp.Body.Close()
 	
 	if resp.StatusCode == 200 {
-		fmt.Printf("Database '%s' dumped to '%s'\n", sanitize(name), sanitize(outputPath))
+		fmt.Printf("Database dumped successfully\n")
 	} else {
 		body, _ := io.ReadAll(resp.Body)
 		fmt.Printf("Error: %s\n", sanitize(string(body)))
@@ -301,7 +308,7 @@ func (c *CLI) createUser(username, password, role, database string) {
 	defer resp.Body.Close()
 	
 	if resp.StatusCode == 201 {
-		fmt.Printf("User '%s' created for database '%s'\n", sanitize(username), sanitize(database))
+		fmt.Printf("User created successfully\n")
 	} else {
 		body, _ := io.ReadAll(resp.Body)
 		fmt.Printf("Error: %s\n", sanitize(string(body)))
@@ -317,7 +324,10 @@ func (c *CLI) listUsers() {
 	defer resp.Body.Close()
 	
 	var users []map[string]string
-	json.NewDecoder(resp.Body).Decode(&users)
+	if err := json.NewDecoder(resp.Body).Decode(&users); err != nil {
+		fmt.Printf("Error decoding response: %v\n", err)
+		return
+	}
 	
 	fmt.Println("Users:")
 	for _, user := range users {
@@ -334,7 +344,7 @@ func (c *CLI) deleteUser(username string) {
 	defer resp.Body.Close()
 	
 	if resp.StatusCode == 200 {
-		fmt.Printf("User '%s' deleted\n", sanitize(username))
+		fmt.Printf("User deleted successfully\n")
 	} else {
 		body, _ := io.ReadAll(resp.Body)
 		fmt.Printf("Error: %s\n", sanitize(string(body)))
@@ -348,8 +358,17 @@ func (c *CLI) restoreDatabase(name, filePath string) {
 		return
 	}
 	
+	// Validate database name to prevent SSRF
+	if strings.Contains(name, "/") || strings.Contains(name, "..") {
+		fmt.Printf("Invalid database name\n")
+		return
+	}
+	
+	// Clean the file path to prevent path traversal
+	cleanPath := filepath.Clean(filePath)
+	
 	// Open the file
-	file, err := os.Open(filepath.Clean(filePath))
+	file, err := os.Open(cleanPath)
 	if err != nil {
 		fmt.Printf("Error opening file: %v\n", err)
 		return
@@ -361,7 +380,7 @@ func (c *CLI) restoreDatabase(name, filePath string) {
 	writer := multipart.NewWriter(&buf)
 	
 	// Add file field
-	part, err := writer.CreateFormFile("database", filepath.Base(filePath))
+	part, err := writer.CreateFormFile("database", filepath.Base(cleanPath))
 	if err != nil {
 		fmt.Printf("Error creating form file: %v\n", err)
 		return
@@ -375,8 +394,9 @@ func (c *CLI) restoreDatabase(name, filePath string) {
 	
 	writer.Close()
 	
-	// Create request
-	req, err := http.NewRequest("POST", c.baseURL+"/api/databases/"+name+"/restore", &buf)
+	// Create request with validated endpoint
+	endpoint := "/api/databases/" + name + "/restore"
+	req, err := http.NewRequest("POST", c.baseURL+endpoint, &buf)
 	if err != nil {
 		fmt.Printf("Error creating request: %v\n", err)
 		return
@@ -397,7 +417,7 @@ func (c *CLI) restoreDatabase(name, filePath string) {
 	defer resp.Body.Close()
 	
 	if resp.StatusCode == 200 {
-		fmt.Printf("Database '%s' restored from '%s'\n", sanitize(name), sanitize(filePath))
+		fmt.Printf("Database restored successfully\n")
 	} else {
 		body, _ := io.ReadAll(resp.Body)
 		fmt.Printf("Error: %s\n", sanitize(string(body)))
@@ -411,6 +431,10 @@ func validateCliFilePath(path string) error {
 	cleanPath := filepath.Clean(path)
 	if strings.Contains(cleanPath, "..") {
 		return fmt.Errorf("path contains traversal characters")
+	}
+	// Additional validation for absolute paths
+	if !filepath.IsAbs(cleanPath) {
+		return fmt.Errorf("path must be absolute")
 	}
 	return nil
 }

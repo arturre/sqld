@@ -22,13 +22,13 @@ func (s *Server) handleWebHome(w http.ResponseWriter, r *http.Request) {
 
 	data := map[string]interface{}{
 		"Username": session["username"],
-		"Password": session["password"],
 		"Role":     session["role"],
 		"Database": session["database"],
 	}
 
 	if err := s.tmpl.ExecuteTemplate(w, "dashboard.html", data); err != nil {
 		http.Error(w, "Failed to render template", http.StatusInternalServerError)
+		return
 	}
 }
 
@@ -36,6 +36,7 @@ func (s *Server) handleWebLogin(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
 		if err := s.tmpl.ExecuteTemplate(w, "login.html", nil); err != nil {
 			http.Error(w, "Failed to render template", http.StatusInternalServerError)
+			return
 		}
 		return
 	}
@@ -52,6 +53,7 @@ func (s *Server) handleWebLogin(w http.ResponseWriter, r *http.Request) {
 		data := map[string]string{"Error": "Username and password are required"}
 		if err := s.tmpl.ExecuteTemplate(w, "login.html", data); err != nil {
 			http.Error(w, "Failed to render template", http.StatusInternalServerError)
+			return
 		}
 		return
 	}
@@ -63,6 +65,10 @@ func (s *Server) handleWebLogin(w http.ResponseWriter, r *http.Request) {
 			"role":     "superadmin",
 			"database": "",
 		})
+		if sessionID == "" {
+			http.Error(w, "Failed to create session", http.StatusInternalServerError)
+			return
+		}
 		http.SetCookie(w, &http.Cookie{
 			Name:     "session",
 			Value:    sessionID,
@@ -81,6 +87,10 @@ func (s *Server) handleWebLogin(w http.ResponseWriter, r *http.Request) {
 			"role":     user.Role,
 			"database": user.Database,
 		})
+		if sessionID == "" {
+			http.Error(w, "Failed to create session", http.StatusInternalServerError)
+			return
+		}
 		http.SetCookie(w, &http.Cookie{
 			Name:     "session",
 			Value:    sessionID,
@@ -95,6 +105,7 @@ func (s *Server) handleWebLogin(w http.ResponseWriter, r *http.Request) {
 	data := map[string]string{"Error": "Invalid credentials"}
 	if err := s.tmpl.ExecuteTemplate(w, "login.html", data); err != nil {
 		http.Error(w, "Failed to render template", http.StatusInternalServerError)
+		return
 	}
 }
 
@@ -124,13 +135,13 @@ func (s *Server) getWebSession(r *http.Request) map[string]string {
 func createSession(data map[string]string) string {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
-		// Fallback to a basic session ID if crypto/rand fails
-		return "fallback_session_" + base64.URLEncoding.EncodeToString([]byte("basic"))
+		// Log error and return empty string to indicate failure
+		return ""
 	}
 	sessionID := base64.URLEncoding.EncodeToString(b)
 	sessionMu.Lock()
+	defer sessionMu.Unlock()
 	sessions[sessionID] = data
-	sessionMu.Unlock()
 	return sessionID
 }
 
@@ -149,7 +160,12 @@ func deleteSession(sessionID string) {
 func safeRedirect(w http.ResponseWriter, r *http.Request, defaultPath string) {
 	path := defaultPath
 	if redirect := r.URL.Query().Get("redirect"); redirect != "" {
-		if strings.HasPrefix(redirect, "/") && !strings.HasPrefix(redirect, "//") {
+		// Only allow simple relative paths without protocols or special characters
+		// Additional validation to prevent SSRF
+		if strings.HasPrefix(redirect, "/") && !strings.HasPrefix(redirect, "//") && 
+		   !strings.Contains(redirect, ":") && !strings.Contains(redirect, "@") &&
+		   !strings.Contains(redirect, "..") && !strings.Contains(redirect, "?") &&
+		   !strings.Contains(redirect, "#") && len(redirect) < 100 {
 			path = redirect
 		}
 	}

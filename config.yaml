@@ -6,8 +6,8 @@ server:
   root_path: "./data"
   max_upload_size_mb: 32
 
-# Superadmin credentials - override with environment variables:
+# Superadmin credentials - MUST be set via environment variables:
 # SQLD_SUPERADMIN_USERNAME and SQLD_SUPERADMIN_PASSWORD
 superadmin:
-  username: "admin"
-  password: "admin123"
+  username: ""
+  password: ""

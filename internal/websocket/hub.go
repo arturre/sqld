@@ -136,22 +136,21 @@ func (c *Client) readPump() {
 }
 
 func (c *Client) writePump() {
-	defer c.conn.Close()
-	
-	for {
-		select {
-		case message, ok := <-c.send:
-			if !ok {
-				if err := c.conn.WriteMessage(websocket.CloseMessage, []byte{}); err != nil {
-					log.Printf("Error writing close message: %v", err)
-				}
-				return
-			}
-			
-			if err := c.conn.WriteMessage(websocket.TextMessage, message); err != nil {
-				log.Printf("Error writing message: %v", err)
-				return
-			}
+	defer func() {
+		if err := c.conn.Close(); err != nil {
+			log.Printf("Error closing WebSocket connection: %v", err)
 		}
+	}()
+	
+	for message := range c.send {
+		if err := c.conn.WriteMessage(websocket.TextMessage, message); err != nil {
+			log.Printf("Error writing message: %v", err)
+			return
+		}
+	}
+	
+	// Channel closed, send close message
+	if err := c.conn.WriteMessage(websocket.CloseMessage, []byte{}); err != nil {
+		log.Printf("Error writing close message: %v", err)
 	}
 }

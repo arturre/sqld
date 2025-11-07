@@ -28,9 +28,14 @@ func setupTestServer(t *testing.T) (*Server, string) {
 	hub := ws.NewHub()
 	go hub.Run()
 	
+	manager, err := database.NewManager(tmpDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	
 	server := &Server{
 		config:  cfg,
-		manager: database.NewManager(tmpDir),
+		manager: manager,
 		hub:     hub,
 	}
 	

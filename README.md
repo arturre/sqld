@@ -132,34 +132,37 @@ go build -o sqld-cli cmd/cli/main.go
 ./sqld-cli login admin admin123
 
 # Create database with dbadmin
-./sqld-cli create-db mydb dbadmin1 admin123
+./sqld-cli db create mydb dbadmin1 admin123
 
 # List databases
-./sqld-cli list-db
+./sqld-cli db list
 
 # Freeze database
-./sqld-cli freeze-db mydb
+./sqld-cli db freeze mydb
 
 # Dump database
-./sqld-cli dump-db mydb ./mydb-backup.db
+./sqld-cli db dump mydb ./mydb-backup.db
 
 # Restore database
-./sqld-cli restore-db mydb ./mydb-backup.db
+./sqld-cli db restore mydb ./mydb-backup.db
 
-# Get database stats
-./sqld-cli stats-db mydb
+# Get database status
+./sqld-cli db status mydb
 
 # Unfreeze database
-./sqld-cli unfreeze-db mydb
+./sqld-cli db unfreeze mydb
 
 # Login as dbadmin
 ./sqld-cli login dbadmin1 admin123
 
 # Create user
-./sqld-cli create-user user1 pass123 readonly mydb
+./sqld-cli user create user1 pass123 readonly mydb
 
 # List users
-./sqld-cli list-users
+./sqld-cli user list
+
+# Delete user
+./sqld-cli user delete user1
 ```
 
 ## API Examples

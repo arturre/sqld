@@ -33,8 +33,9 @@ func TestHubBroadcastMessage(t *testing.T) {
 	// Start hub in goroutine
 	go hub.Run()
 	
-	// Test broadcast message
-	hub.BroadcastMessage("test_event", map[string]string{"key": "value"})
+	// Test broadcast message with valid data
+	testData := map[string]string{"key": "value"}
+	hub.BroadcastMessage("test_event", testData)
 	
 	// Give some time for processing
 	time.Sleep(10 * time.Millisecond)
@@ -49,7 +50,9 @@ func TestHubWebSocketUpgrade(t *testing.T) {
 	
 	// Create test server
 	server := httptest.NewServer(http.HandlerFunc(hub.HandleWebSocket))
-	defer server.Close()
+	defer func() {
+		server.Close()
+	}()
 	
 	// Convert http URL to ws URL
 	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
@@ -59,7 +62,11 @@ func TestHubWebSocketUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Expected no error connecting to WebSocket, got %v", err)
 	}
-	defer conn.Close()
+	defer func() {
+		if closeErr := conn.Close(); closeErr != nil {
+			t.Logf("Warning: failed to close WebSocket connection: %v", closeErr)
+		}
+	}()
 	
 	// Give some time for connection to be registered
 	time.Sleep(10 * time.Millisecond)

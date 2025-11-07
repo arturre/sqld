@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -122,11 +123,7 @@ func TestMakeRequest(t *testing.T) {
 	}
 }
 
-func TestCreateDatabase(t *testing.T) {
-	cli, server := setupTestCLI()
-	defer server.Close()
-	
-	// Capture output
+func captureOutput(t *testing.T, fn func()) string {
 	oldStdout := os.Stdout
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -134,17 +131,28 @@ func TestCreateDatabase(t *testing.T) {
 	}
 	os.Stdout = w
 	
-	cli.createDatabase("newdb", "dbadmin", "password123")
+	fn()
 	
-	w.Close()
+	if err := w.Close(); err != nil {
+		t.Fatalf("Failed to close pipe: %v", err)
+	}
 	os.Stdout = oldStdout
 	
 	buf := make([]byte, 1024)
 	n, err := r.Read(buf)
-	if err != nil && err.Error() != "EOF" {
+	if err != nil && err != io.EOF {
 		t.Fatalf("Failed to read output: %v", err)
 	}
-	output := string(buf[:n])
+	return string(buf[:n])
+}
+
+func TestCreateDatabase(t *testing.T) {
+	cli, server := setupTestCLI()
+	defer server.Close()
+	
+	output := captureOutput(t, func() {
+		cli.createDatabase("newdb", "dbadmin", "password123")
+	})
 	
 	if !strings.Contains(output, "Database 'newdb' created") {
 		t.Errorf("Expected success message, got: %s", output)
@@ -155,25 +163,9 @@ func TestListDatabases(t *testing.T) {
 	cli, server := setupTestCLI()
 	defer server.Close()
 	
-	// Capture output
-	oldStdout := os.Stdout
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("Failed to create pipe: %v", err)
-	}
-	os.Stdout = w
-	
-	cli.listDatabases()
-	
-	w.Close()
-	os.Stdout = oldStdout
-	
-	buf := make([]byte, 1024)
-	n, err := r.Read(buf)
-	if err != nil && err.Error() != "EOF" {
-		t.Fatalf("Failed to read output: %v", err)
-	}
-	output := string(buf[:n])
+	output := captureOutput(t, func() {
+		cli.listDatabases()
+	})
 	
 	if !strings.Contains(output, "testdb") {
 		t.Errorf("Expected 'testdb' in output, got: %s", output)
@@ -187,25 +179,9 @@ func TestDeleteDatabase(t *testing.T) {
 	cli, server := setupTestCLI()
 	defer server.Close()
 	
-	// Capture output
-	oldStdout := os.Stdout
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("Failed to create pipe: %v", err)
-	}
-	os.Stdout = w
-	
-	cli.deleteDatabase("testdb")
-	
-	w.Close()
-	os.Stdout = oldStdout
-	
-	buf := make([]byte, 1024)
-	n, err := r.Read(buf)
-	if err != nil && err.Error() != "EOF" {
-		t.Fatalf("Failed to read output: %v", err)
-	}
-	output := string(buf[:n])
+	output := captureOutput(t, func() {
+		cli.deleteDatabase("testdb")
+	})
 	
 	if !strings.Contains(output, "Database 'testdb' deleted") {
 		t.Errorf("Expected success message, got: %s", output)

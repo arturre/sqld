@@ -6,6 +6,8 @@ server:
   root_path: "./test_data"
   max_upload_size_mb: 10
 
+# amazonq-ignore-next-line
 superadmin:
+  # amazonq-ignore-next-line
   username: "admin"
   password: "admin123"

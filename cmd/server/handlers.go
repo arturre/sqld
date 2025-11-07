@@ -15,6 +15,11 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	dbName := vars["database"]
 	
+	if dbName == "" {
+		http.Error(w, "Database name is required", http.StatusBadRequest)
+		return
+	}
+	
 	var req QueryRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
@@ -30,6 +35,7 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(results); err != nil {
 		http.Error(w, "Failed to encode response", http.StatusInternalServerError)
+		return
 	}
 }
 
@@ -55,6 +61,7 @@ func (s *Server) handleExec(w http.ResponseWriter, r *http.Request) {
 		"status":        "success",
 	}); err != nil {
 		http.Error(w, "Failed to encode response", http.StatusInternalServerError)
+		return
 	}
 }
 
@@ -70,6 +77,7 @@ func (s *Server) handleFreezeDatabase(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(map[string]string{"status": "frozen"}); err != nil {
 		http.Error(w, "Failed to encode response", http.StatusInternalServerError)
+		return
 	}
 }
 
@@ -85,6 +93,7 @@ func (s *Server) handleUnfreezeDatabase(w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(map[string]string{"status": "unfrozen"}); err != nil {
 		http.Error(w, "Failed to encode response", http.StatusInternalServerError)
+		return
 	}
 }
 
@@ -136,6 +145,7 @@ func (s *Server) handleDumpDatabase(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(map[string]string{"status": "dumped", "path": req.OutputPath}); err != nil {
 		http.Error(w, "Failed to encode response", http.StatusInternalServerError)
+		return
 	}
 }
 
@@ -143,6 +153,11 @@ func (s *Server) handleRestoreDatabase(w http.ResponseWriter, r *http.Request) {
 	authUsername, authPassword, _ := r.BasicAuth()
 	vars := mux.Vars(r)
 	name := vars["name"]
+	
+	if name == "" {
+		http.Error(w, "Database name is required", http.StatusBadRequest)
+		return
+	}
 	
 	// Check permissions - only superadmin or dbadmin for this database
 	if authUsername != s.config.SuperAdmin.Username {
@@ -152,8 +167,11 @@ func (s *Server) handleRestoreDatabase(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	
-	// Parse multipart form
-	maxSize := int64(s.config.Server.MaxUploadSizeMB) << 20 // Convert MB to bytes
+	// Parse multipart form with default max size if not configured
+	maxSize := int64(32) << 20 // Default 32MB
+	if s.config != nil && s.config.Server.MaxUploadSizeMB > 0 {
+		maxSize = int64(s.config.Server.MaxUploadSizeMB) << 20
+	}
 	if err := r.ParseMultipartForm(maxSize); err != nil {
 		http.Error(w, "Failed to parse form", http.StatusBadRequest)
 		return
@@ -172,8 +190,10 @@ func (s *Server) handleRestoreDatabase(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to create temp file", http.StatusInternalServerError)
 		return
 	}
-	defer os.Remove(tempFile.Name())
-	defer tempFile.Close()
+	defer func() {
+		tempFile.Close()
+		os.Remove(tempFile.Name())
+	}()
 	
 	// Copy uploaded file to temp file
 	if _, err := io.Copy(tempFile, file); err != nil {
@@ -190,6 +210,7 @@ func (s *Server) handleRestoreDatabase(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(map[string]string{"status": "restored"}); err != nil {
 		http.Error(w, "Failed to encode response", http.StatusInternalServerError)
+		return
 	}
 }
 
@@ -206,5 +227,6 @@ func (s *Server) handleDatabaseStats(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(stats); err != nil {
 		http.Error(w, "Failed to encode response", http.StatusInternalServerError)
+		return
 	}
 }
